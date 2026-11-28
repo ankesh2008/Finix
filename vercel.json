@@ -1,0 +1,7 @@
+{
+  "crons": [
+    { "path": "/api/cron/ingest",    "schedule": "0 */4 * * *"  },
+    { "path": "/api/cron/summarize", "schedule": "30 */4 * * *" },
+    { "path": "/api/cron/score",     "schedule": "45 */4 * * *" }
+  ]
+}
