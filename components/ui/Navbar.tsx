@@ -6,9 +6,9 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 
 export function Navbar() {
   const router = useRouter()
-  const supabase = createSupabaseBrowserClient()
 
   async function handleSignOut() {
+    const supabase = createSupabaseBrowserClient()
     await supabase.auth.signOut()
     router.push('/')
     router.refresh()

@@ -15,7 +15,6 @@ function getSafeNextPath(nextParam: string | null): string | null {
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const supabase = createSupabaseBrowserClient()
 
   const callbackError = searchParams.get('error')
   const nextPath = getSafeNextPath(searchParams.get('next'))
@@ -40,6 +39,7 @@ function LoginForm() {
     setLoading(true)
 
     const cleanEmail = email.trim()
+    const supabase = createSupabaseBrowserClient()
     const { data, error } = await supabase.auth.signInWithPassword({
       email: cleanEmail,
       password,
@@ -77,6 +77,7 @@ function LoginForm() {
 
     setResending(true)
     setResendMessage(null)
+    const supabase = createSupabaseBrowserClient()
     const { error } = await supabase.auth.resend({
       type: 'signup',
       email: cleanEmail,

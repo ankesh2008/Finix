@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-const DEDUP_THRESHOLD = 0.95   // cosine similarity → mark as duplicate
 const CLUSTER_THRESHOLD = 0.75 // cosine similarity → same cluster
 
 /**

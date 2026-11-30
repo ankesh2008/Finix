@@ -7,7 +7,6 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 
 export default function SignupPage() {
   const router = useRouter()
-  const supabase = createSupabaseBrowserClient()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -34,6 +33,7 @@ export default function SignupPage() {
     }
 
     const emailRedirectTo = `${window.location.origin}/auth/callback?next=/onboarding`
+    const supabase = createSupabaseBrowserClient()
 
     const { data, error } = await supabase.auth.signUp({
       email: cleanEmail,
@@ -75,6 +75,7 @@ export default function SignupPage() {
     setError(null)
     setResendMessage(null)
 
+    const supabase = createSupabaseBrowserClient()
     const { error } = await supabase.auth.resend({
       type: 'signup',
       email: email.trim(),
