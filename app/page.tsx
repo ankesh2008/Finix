@@ -37,7 +37,7 @@ export default function HomePage() {
         <div className="mt-16 grid grid-cols-3 gap-6 text-left">
           {[
             { label: 'Niches tracked', value: '6' },
-            { label: 'Sources monitored', value: '33' },
+            { label: 'Sources monitored', value: '34' },
             { label: 'Refresh interval', value: '4h' },
           ].map((stat) => (
             <div key={stat.label} className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">

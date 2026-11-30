@@ -42,6 +42,7 @@ export async function filterNewArticles(
 /**
  * Insert new articles into the DB.
  * Skips duplicates via ON CONFLICT DO NOTHING.
+ * Gracefully falls back if image_url column is not yet migrated.
  * Returns the count of actually inserted rows.
  */
 export async function insertArticles(
@@ -57,6 +58,7 @@ export async function insertArticles(
     published_at: a.published_at,
     raw_content: a.raw_content,
     cleaned_text: a.raw_content, // cleaned_text = same as raw_content post-normalizer
+    image_url: a.image_url ?? null,
     feed_source_id: a.feed_source_id,
     niche_id: a.niche_id,
   }))
@@ -68,10 +70,23 @@ export async function insertArticles(
 
   for (let i = 0; i < rows.length; i += BATCH) {
     const batch = rows.slice(i, i + BATCH)
-    const { error, count } = await supabase
+    let { error, count } = await supabase
       .from('articles')
       .insert(batch, { count: 'exact' })
       .select('id')
+
+    if (error && error.message.includes('image_url')) {
+      const fallbackBatch = batch.map(({ image_url: _img, ...rest }) => {
+        void _img
+        return rest
+      })
+      const retry = await supabase
+        .from('articles')
+        .insert(fallbackBatch, { count: 'exact' })
+        .select('id')
+      error = retry.error
+      count = retry.count
+    }
 
     if (error) {
       // Log but continue — partial failure is acceptable

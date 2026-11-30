@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { createSupabaseAdminClient } from '@/lib/supabase/server'
-import { summarizeCluster } from '@/lib/ai/provider'
+import { createSupabaseServerClient, createSupabaseAdminClient } from '@/lib/supabase/server'
+import { summarizeClusterWithMeta } from '@/lib/ai/provider'
+import { upsertContentIdeas } from '@/lib/supabase/content-ideas'
 import { z } from 'zod'
 import type { ClusterInput } from '@/types'
 
@@ -95,9 +95,12 @@ export async function POST(request: NextRequest) {
   }
 
   let output
+  let modelUsed
   try {
     // Force Groq for on-demand — sub-second, safe within 10s timeout
-    output = await summarizeCluster(input, { forceProvider: 'groq' })
+    const result = await summarizeClusterWithMeta(input, { forceProvider: 'groq' })
+    output = result.output
+    modelUsed = result.model_used
   } catch (err) {
     console.error('[Regenerate] Failed:', err)
     return NextResponse.json({ error: 'AI generation failed' }, { status: 503 })
@@ -116,16 +119,11 @@ export async function POST(request: NextRequest) {
     })
     .eq('id', cluster_id)
 
-  const ideaRows = [
-    { cluster_id, idea_type: 'linkedin',   content: output.content_ideas.linkedin,   model_used: 'groq' },
-    { cluster_id, idea_type: 'newsletter', content: output.content_ideas.newsletter, model_used: 'groq' },
-    { cluster_id, idea_type: 'youtube',    content: output.content_ideas.youtube,    model_used: 'groq' },
-  ]
-
-  await admin.from('content_ideas').upsert(ideaRows, {
-    onConflict: 'cluster_id,idea_type',
-    ignoreDuplicates: false,
-  })
+  await upsertContentIdeas(admin, [
+    { cluster_id, idea_type: 'linkedin',   content: output.content_ideas.linkedin,   model_used: modelUsed },
+    { cluster_id, idea_type: 'newsletter', content: output.content_ideas.newsletter, model_used: modelUsed },
+    { cluster_id, idea_type: 'youtube',    content: output.content_ideas.youtube,    model_used: modelUsed },
+  ])
 
   return NextResponse.json({ ok: true, output })
 }

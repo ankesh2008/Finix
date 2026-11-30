@@ -51,8 +51,13 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
 
 const rssParser = new Parser({
   timeout: 10000,
-  headers: { 'User-Agent': 'Finix/1.0 RSS Reader' }
 })
+
+const RSS_HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*',
+}
 
 // ── Helpers ───────────────────────────────────────────────────────
 
@@ -288,7 +293,13 @@ async function main() {
     const rawArticles = []
     for (const source of sources) {
       try {
-        const feed = await rssParser.parseURL(source.url)
+        const res = await fetch(source.url, {
+          headers: RSS_HEADERS,
+          signal: AbortSignal.timeout(10000),
+        })
+        if (!res.ok) throw new Error(`Status code ${res.status}`)
+        const xml = (await res.text()).replace(/^\uFEFF/, '').trimStart()
+        const feed = await rssParser.parseString(xml)
         const items = (feed.items ?? []).slice(0, MAX_ARTICLES_PER_FEED)
         for (const item of items) {
           const url = sanitizeUrl(item.link ?? item.guid ?? null)
@@ -401,6 +412,11 @@ async function main() {
         if (sim > bestSim) { bestSim = sim; bestClusterId = c.id }
       }
 
+      if (bestSim >= DEDUP_SIMILARITY_THRESHOLD) {
+        await supabase.from('articles').update({ is_duplicate: true }).eq('id', articleId)
+        continue
+      }
+
       if (bestSim >= CLUSTER_SIMILARITY_THRESHOLD && bestClusterId) {
         // Add to existing cluster
         await supabase.from('article_cluster_map').upsert({
@@ -408,16 +424,17 @@ async function main() {
           similarity: bestSim, is_primary: true
         })
         // Update cluster stats
-        const { count: articleCount } = await supabase
-          .from('article_cluster_map').select('*', { count: 'exact', head: true })
+        const { data: mapRows } = await supabase
+          .from('article_cluster_map')
+          .select('articles(feed_source_id)')
           .eq('cluster_id', bestClusterId)
-        const { count: sourceCount } = await supabase.rpc
-          ? await supabase.from('article_cluster_map')
-              .select('articles(feed_source_id)', { count: 'exact', head: false })
-              .eq('cluster_id', bestClusterId)
-          : { count: 1 }
+        const articleCount = mapRows?.length ?? 1
+        const sourceCount = new Set(
+          (mapRows ?? []).map(r => r.articles?.feed_source_id).filter(Boolean)
+        ).size || 1
         await supabase.from('trend_clusters').update({
-          article_count: articleCount ?? 1,
+          article_count: articleCount,
+          source_count: sourceCount,
           last_updated_at: new Date().toISOString()
         }).eq('id', bestClusterId)
         clustersUpdated++

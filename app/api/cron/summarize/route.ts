@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyCronSecret } from '@/lib/cron-guard'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
-import { summarizeCluster } from '@/lib/ai/provider'
+import { summarizeClusterWithMeta } from '@/lib/ai/provider'
+import { upsertContentIdeas } from '@/lib/supabase/content-ideas'
 import type { TrendCluster, ClusterInput } from '@/types'
 
 /**
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
     .from('trend_clusters')
     .select('*')
     .eq('is_active', true)
-    .or('ai_generated_at.is.null,last_updated_at.gt.ai_generated_at')
+    .or('ai_generated_at.is.null,title.is.null,last_updated_at.gt.ai_generated_at')
     .order('trend_score', { ascending: false })
     .limit(20)
 
@@ -87,7 +88,7 @@ export async function GET(request: NextRequest) {
         niche: niche?.label ?? 'Technology',
       }
 
-      const output = await summarizeCluster(input)
+      const { output, model_used } = await summarizeClusterWithMeta(input)
 
       // Write summary + content ideas to DB
       await supabase
@@ -100,17 +101,11 @@ export async function GET(request: NextRequest) {
         })
         .eq('id', cluster.id)
 
-      // Upsert content ideas
-      const ideaRows = [
-        { cluster_id: cluster.id, idea_type: 'linkedin',   content: output.content_ideas.linkedin,   model_used: 'gemini-2.0-flash-lite' },
-        { cluster_id: cluster.id, idea_type: 'newsletter', content: output.content_ideas.newsletter, model_used: 'gemini-2.0-flash-lite' },
-        { cluster_id: cluster.id, idea_type: 'youtube',    content: output.content_ideas.youtube,    model_used: 'gemini-2.0-flash-lite' },
-      ]
-
-      await supabase.from('content_ideas').upsert(ideaRows, {
-        onConflict: 'cluster_id,idea_type',
-        ignoreDuplicates: false,
-      })
+      await upsertContentIdeas(supabase, [
+        { cluster_id: cluster.id, idea_type: 'linkedin',   content: output.content_ideas.linkedin,   model_used },
+        { cluster_id: cluster.id, idea_type: 'newsletter', content: output.content_ideas.newsletter, model_used },
+        { cluster_id: cluster.id, idea_type: 'youtube',    content: output.content_ideas.youtube,    model_used },
+      ])
 
       summarized++
     } catch (err) {

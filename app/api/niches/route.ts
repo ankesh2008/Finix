@@ -16,7 +16,7 @@ const UpdateNichesSchema = z.object({
   niche_ids: z.array(z.number().int().positive()).min(1).max(10),
 })
 
-export async function GET(_request: NextRequest) {
+export async function GET() {
   const supabase = await createSupabaseServerClient()
 
   // Niches are public — fetch them regardless of auth state

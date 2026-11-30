@@ -29,7 +29,7 @@ export async function embedWithGemini(texts: string[]): Promise<number[][]> {
       batch.map(async (text) => {
         const result = await model.embedContent({
           content: { parts: [{ text }], role: 'user' },
-          // @ts-ignore — outputDimensionality is supported but not yet in types
+          // @ts-expect-error — outputDimensionality is supported but not yet in types
           outputDimensionality: 1536,
         })
         return result.embedding.values

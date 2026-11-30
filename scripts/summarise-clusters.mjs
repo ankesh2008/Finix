@@ -162,7 +162,7 @@ async function main() {
     process.stdout.write(`  [${nicheLabel}] "${(cluster.title ?? 'untitled').slice(0,45)}"... `)
 
     const output = await summarise(articles, nicheLabel)
-    if (!output) {
+    if (!output || !output.cluster_title || !output.summary) {
       console.log('FAILED')
       failed++
       continue

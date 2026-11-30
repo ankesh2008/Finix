@@ -9,21 +9,26 @@ const getClient = () => {
   return new Groq({ apiKey })
 }
 
-// Model preference order — Groq free tier models
-const GROQ_MODELS = [
-  'openai/gpt-oss-20b',
+// Active Groq text models in preference order
+export const GROQ_MODELS = [
   'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
   'qwen/qwen3.8-27b',
 ]
 
+export interface GroqSummarizeResult {
+  output: ClusterOutput
+  model_used: string
+}
+
 /**
- * Summarize a cluster using Groq (on-demand / fallback).
+ * Summarize a cluster using Groq (on-demand / fallback) and return model metadata.
  * Sub-second latency — safe within Vercel Hobby 10s timeout.
  * Tries model preference list in order on failure.
  */
-export async function summarizeClusterWithGroq(
+export async function summarizeClusterWithGroqMeta(
   input: ClusterInput
-): Promise<ClusterOutput> {
+): Promise<GroqSummarizeResult> {
   const client = getClient()
   const prompt = buildClusterPrompt(input)
 
@@ -51,9 +56,12 @@ export async function summarizeClusterWithGroq(
         .replace(/```\s*$/, '')
         .trim()
 
+      const jsonMatch = cleaned.match(/\{[\s\S]*\}/)
+      const candidate = jsonMatch ? jsonMatch[0] : cleaned
+
       let parsed: unknown
       try {
-        parsed = JSON.parse(cleaned)
+        parsed = JSON.parse(candidate)
       } catch {
         throw new Error(`Groq (${model}) returned non-JSON: ${cleaned.slice(0, 200)}`)
       }
@@ -65,7 +73,7 @@ export async function summarizeClusterWithGroq(
         )
       }
 
-      return validated.data
+      return { output: validated.data, model_used: model }
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err))
       // Try next model
@@ -73,4 +81,14 @@ export async function summarizeClusterWithGroq(
   }
 
   throw new Error(`All Groq models failed. Last error: ${lastError?.message}`)
+}
+
+/**
+ * Summarize a cluster using Groq (returns ClusterOutput only).
+ */
+export async function summarizeClusterWithGroq(
+  input: ClusterInput
+): Promise<ClusterOutput> {
+  const { output } = await summarizeClusterWithGroqMeta(input)
+  return output
 }

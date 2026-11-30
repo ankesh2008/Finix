@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { scorePostOpportunity } from '@/lib/scoring/post-opportunity'
 
@@ -15,7 +15,7 @@ import { scorePostOpportunity } from '@/lib/scoring/post-opportunity'
  * Scores are computed on the fly from cluster data — no extra DB round-trips
  * beyond what the dashboard already loads.
  */
-export async function GET(_request: NextRequest) {
+export async function GET() {
   const supabase = await createSupabaseServerClient()
 
   const { data: { user }, error: authError } = await supabase.auth.getUser()

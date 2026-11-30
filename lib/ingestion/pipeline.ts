@@ -1,20 +1,22 @@
 /**
- * Main ingestion pipeline — called by the cron job.
+ * Main ingestion pipeline — called by the cron job and on-demand sync.
  *
  * Sequence per niche:
- *   1. Fetch RSS feeds
- *   2. Fetch Currents API
+ *   1. Ensure Currents source exists if CURRENTS_API_KEY is configured
+ *   2. Fetch RSS feeds & Currents API concurrently
  *   3. Filter out URL duplicates
- *   4. Insert new articles
- *   5. Generate embeddings for new articles
- *   6. Assign articles to clusters (or create new clusters)
- *   7. Update ingestion run log
+ *   4. Best-effort OG image extraction for articles missing images
+ *   5. Insert new articles
+ *   6. Generate embeddings for new articles
+ *   7. Assign articles to clusters (or create new clusters)
+ *   8. Update ingestion run log
  */
 
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { fetchAllRssFeeds } from './rss'
 import { fetchCurrentsForNiche } from './currents'
 import { filterNewArticles, insertArticles } from './dedup'
+import { fetchOgImagesBatch } from './og-image'
 import { embedNewArticles } from '@/lib/scoring/embedder'
 import { assignArticlesToClusters } from '@/lib/scoring/clustering'
 import type { FeedSource, Niche } from '@/types'
@@ -60,8 +62,32 @@ export async function runIngestionPipeline(niche: Niche): Promise<PipelineResult
       throw new Error(`Failed to load feed sources: ${sourcesError?.message}`)
     }
 
-    const rssSources = sources.filter((s: FeedSource) => s.source_type === 'rss')
-    const currentsSources = sources.filter((s: FeedSource) => s.source_type === 'currents')
+    const activeSources = [...(sources as FeedSource[])]
+
+    // Ensure a Currents API source exists for this niche when CURRENTS_API_KEY is set
+    if (
+      process.env.CURRENTS_API_KEY &&
+      !activeSources.some((s) => s.source_type === 'currents')
+    ) {
+      const { data: insertedCurrents } = await supabase
+        .from('feed_sources')
+        .insert({
+          niche_id: niche.id,
+          name: 'Currents API',
+          url: `https://api.currentsapi.services/v1/search?niche=${niche.slug}`,
+          source_type: 'currents',
+          is_active: true,
+        })
+        .select('*')
+        .single()
+
+      if (insertedCurrents) {
+        activeSources.push(insertedCurrents as FeedSource)
+      }
+    }
+
+    const rssSources = activeSources.filter((s) => s.source_type === 'rss')
+    const currentsSources = activeSources.filter((s) => s.source_type === 'currents')
 
     // 2. Fetch articles from all sources concurrently
     const [rssArticles, currentsArticles] = await Promise.all([
@@ -77,24 +103,37 @@ export async function runIngestionPipeline(niche: Niche): Promise<PipelineResult
     // 3. Filter out URL duplicates
     const newArticles = await filterNewArticles(supabase, allArticles)
 
-    // 4. Insert new articles
+    // 4. Best-effort OG image fetch for new articles lacking an image
+    const articlesNeedingImages = newArticles.filter((a) => !a.image_url).slice(0, 20)
+    if (articlesNeedingImages.length > 0) {
+      const imageMap = await fetchOgImagesBatch(
+        articlesNeedingImages.map((a) => a.url),
+        5
+      )
+      for (const article of articlesNeedingImages) {
+        article.image_url = imageMap.get(article.url) ?? null
+      }
+    }
+
+    // 5. Insert new articles
     const { inserted } = await insertArticles(supabase, newArticles)
     result.articles_new = inserted
 
-    // 5. Mark feed sources as fetched
-    await supabase
-      .from('feed_sources')
-      .update({ last_fetched_at: new Date().toISOString() })
-      .in('id', sources.map((s: FeedSource) => s.id))
+    // 6. Mark feed sources as fetched
+    if (activeSources.length > 0) {
+      await supabase
+        .from('feed_sources')
+        .update({ last_fetched_at: new Date().toISOString() })
+        .in('id', activeSources.map((s) => s.id))
+    }
 
-    // 6. Generate embeddings for articles that don't have them yet
+    // 7. Generate embeddings for articles that don't have them yet
     const embeddedCount = await embedNewArticles(supabase, niche.id)
     console.log(`[Pipeline] ${niche.slug}: embedded ${embeddedCount} articles`)
 
-    // 7. Assign articles to clusters
+    // 8. Assign articles to clusters
     const clustersUpdated = await assignArticlesToClusters(supabase, niche.id)
     result.clusters_updated = clustersUpdated
-
   } catch (err) {
     result.status = 'failed'
     result.error_message = err instanceof Error ? err.message : String(err)

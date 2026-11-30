@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback, useRef } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { TrendCard } from '@/components/dashboard/TrendCard'
 import { NicheFilter } from '@/components/dashboard/NicheFilter'
@@ -11,8 +12,11 @@ export default function DashboardPage() {
   const router = useRouter()
   const [data, setData] = useState<DashboardResponse | null>(null)
   const [loading, setLoading] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [syncStatus, setSyncStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [activeNicheId, setActiveNicheId] = useState<number | null>(null)
+  const [savedOnly, setSavedOnly] = useState(false)
   const hasFetched = useRef(false)
 
   const fetchDashboard = useCallback(async () => {
@@ -42,6 +46,31 @@ export default function DashboardPage() {
     void fetchDashboard()
   }, [fetchDashboard])
 
+  async function handleSyncNews() {
+    setSyncing(true)
+    setError(null)
+    setSyncStatus(null)
+    try {
+      const res = await fetch('/api/sync', { method: 'POST' })
+      if (res.status === 401) {
+        router.push('/login')
+        return
+      }
+      const json = await res.json()
+      if (!res.ok) {
+        throw new Error(json.error ?? `HTTP ${res.status}`)
+      }
+      setSyncStatus(
+        `Synced ${json.articles_new ?? 0} new article${json.articles_new === 1 ? '' : 's'} · ${json.summarized ?? 0} trend${json.summarized === 1 ? '' : 's'} summarised`
+      )
+      await fetchDashboard()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch latest news.')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
   async function handleRegenerate(clusterId: string) {
     try {
       const res = await fetch('/api/regenerate', {
@@ -55,15 +84,57 @@ export default function DashboardPage() {
     }
   }
 
+  async function handleToggleSave(clusterId: string, currentlySaved: boolean) {
+    // Optimistic update
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            trends: prev.trends.map((t) =>
+              t.cluster.id === clusterId ? { ...t, is_saved: !currentlySaved } : t
+            ),
+          }
+        : prev
+    )
+
+    try {
+      const res = await fetch('/api/saved', {
+        method: currentlySaved ? 'DELETE' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cluster_id: clusterId }),
+      })
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`)
+      }
+    } catch (err) {
+      console.error('[Save] Failed:', err)
+      // Revert on failure
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              trends: prev.trends.map((t) =>
+                t.cluster.id === clusterId ? { ...t, is_saved: currentlySaved } : t
+              ),
+            }
+          : prev
+      )
+    }
+  }
+
   // Collect unique niches from trends for the filter
   const niches = data
     ? Array.from(new Map(data.trends.map((t) => [t.niche.id, t.niche])).values())
     : []
 
+  const savedCount = data ? data.trends.filter((t) => t.is_saved).length : 0
+
   const filteredTrends = data
-    ? activeNicheId
-      ? data.trends.filter((t) => t.niche.id === activeNicheId)
-      : data.trends
+    ? data.trends.filter((t) => {
+        if (savedOnly && !t.is_saved) return false
+        if (activeNicheId && t.niche.id !== activeNicheId) return false
+        return true
+      })
     : []
 
   return (
@@ -82,23 +153,54 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <button
-            onClick={() => void fetchDashboard()}
-            disabled={loading}
-            className="shrink-0 rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-400 hover:border-zinc-500 hover:text-white disabled:opacity-50 transition-colors"
-          >
-            {loading ? 'Loading…' : '↻ Refresh'}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              onClick={() => void handleSyncNews()}
+              disabled={syncing || loading}
+              className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-400 disabled:opacity-50 transition-colors"
+            >
+              {syncing ? 'Fetching news…' : '✦ Fetch latest news'}
+            </button>
+            <button
+              onClick={() => void fetchDashboard()}
+              disabled={loading || syncing}
+              className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-400 hover:border-zinc-500 hover:text-white disabled:opacity-50 transition-colors"
+            >
+              {loading ? 'Loading…' : '↻ Refresh'}
+            </button>
+          </div>
         </div>
 
-        {/* Niche filter */}
-        {niches.length > 1 && (
-          <div className="mb-6">
-            <NicheFilter
-              niches={niches}
-              activeNicheId={activeNicheId}
-              onChange={setActiveNicheId}
-            />
+        {syncStatus && (
+          <div className="mb-4 rounded-xl border border-emerald-800 bg-emerald-950/60 px-4 py-2.5 text-sm text-emerald-300">
+            {syncStatus}
+          </div>
+        )}
+
+        {/* Niche & Saved filters */}
+        {data && data.trends.length > 0 && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            {niches.length > 1 ? (
+              <NicheFilter
+                niches={niches}
+                activeNicheId={activeNicheId}
+                onChange={setActiveNicheId}
+              />
+            ) : (
+              <div />
+            )}
+
+            <button
+              type="button"
+              onClick={() => setSavedOnly((prev) => !prev)}
+              className={`rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
+                savedOnly
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              ★ Saved{savedCount > 0 ? ` (${savedCount})` : ''}
+            </button>
           </div>
         )}
 
@@ -124,9 +226,19 @@ export default function DashboardPage() {
           <div className="rounded-xl border border-zinc-800 bg-zinc-900 px-6 py-12 text-center">
             <p className="text-zinc-400">
               {data?.trends.length === 0
-                ? 'No trends yet — the first ingestion run will populate your briefing within 4 hours.'
-                : 'No trends match the selected filter.'}
+                ? 'No trends yet — check your subscribed niches or wait for the next ingestion run.'
+                : savedOnly
+                  ? 'No saved trends match your current filter.'
+                  : 'No trends match the selected filter.'}
             </p>
+            {data?.trends.length === 0 && (
+              <Link
+                href="/onboarding"
+                className="mt-4 inline-block rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-400 transition-colors"
+              >
+                Manage niches →
+              </Link>
+            )}
           </div>
         )}
 
@@ -137,6 +249,7 @@ export default function DashboardPage() {
                 key={trend.cluster.id}
                 data={trend}
                 onRegenerate={handleRegenerate}
+                onToggleSave={handleToggleSave}
               />
             ))}
           </div>

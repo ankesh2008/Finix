@@ -121,8 +121,7 @@ function buildReason(
   urgency: 'now' | 'soon' | 'fading',
   platform: 'linkedin' | 'newsletter' | 'youtube',
   sourceCount: number,
-  recencyHours: number,
-  velocity: number
+  recencyHours: number
 ): string {
   const platformLabel = { linkedin: 'LinkedIn', newsletter: 'newsletter', youtube: 'YouTube' }[platform]
   const timeLabel = recencyHours < 2 ? 'in the last hour'
@@ -165,7 +164,7 @@ export function scorePostOpportunity(
     (base * 0.50 + velocity * 0.25 + audienceFit * 0.15 + sourceDiversity * 0.10) * 100 * 100
   ) / 100
 
-  const reason = buildReason(urgency, platform, input.source_count, input.recency_hours, velocity)
+  const reason = buildReason(urgency, platform, input.source_count, input.recency_hours)
 
   return {
     post_score: Math.min(100, postScore),

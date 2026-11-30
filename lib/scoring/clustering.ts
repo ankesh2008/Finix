@@ -8,8 +8,8 @@ const CLUSTER_THRESHOLD = 0.75 // cosine similarity → same cluster
  *
  * Algorithm per article:
  *   1. Find the most similar existing cluster centroid (via pgvector ANN).
- *   2. If similarity > CLUSTER_THRESHOLD → add to that cluster.
- *   3. If similarity > DEDUP_THRESHOLD first → mark as duplicate of an existing article.
+ *   2. If similarity >= DEDUP_THRESHOLD → mark as duplicate of an existing article.
+ *   3. Else if similarity >= CLUSTER_THRESHOLD → add to that cluster.
  *   4. If no cluster matches → create a new singleton cluster.
  *
  * Returns the number of clusters created or updated.
@@ -55,6 +55,26 @@ export async function assignArticlesToClusters(
       match_threshold: CLUSTER_THRESHOLD,
       match_count: 1,
     })
+
+    if (nearest && nearest.length > 0 && nearest[0].similarity >= DEDUP_THRESHOLD) {
+      // Near-duplicate of an existing clustered article
+      const clusterId = nearest[0].cluster_id
+      const { data: rep } = await supabase
+        .from('article_cluster_map')
+        .select('article_id')
+        .eq('cluster_id', clusterId)
+        .limit(1)
+        .maybeSingle()
+
+      await supabase
+        .from('articles')
+        .update({
+          is_duplicate: true,
+          duplicate_of: rep?.article_id ?? null,
+        })
+        .eq('id', article.id)
+      continue
+    }
 
     if (nearest && nearest.length > 0 && nearest[0].similarity >= CLUSTER_THRESHOLD) {
       // Add to existing cluster

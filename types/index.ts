@@ -29,6 +29,7 @@ export interface RawArticle {
   raw_content: string
   feed_source_id: number
   niche_id: number
+  image_url?: string | null
 }
 
 export interface Article {
@@ -44,6 +45,7 @@ export interface Article {
   fetched_at: string
   raw_content: string | null
   cleaned_text: string | null
+  image_url?: string | null
   embedding: number[] | null
   is_duplicate: boolean
   duplicate_of: string | null
@@ -63,6 +65,7 @@ export interface TrendCluster {
   score_breakdown: ScoreBreakdown | null
   ai_generated_at: string | null
   post_opportunity: PostOpportunityResult | null
+  cover_image_url?: string | null
   is_active: boolean
 }
 
@@ -93,6 +96,8 @@ export interface ContentIdea {
   content: string
   generated_at: string
   model_used: string | null
+  ready_post?: string | null
+  ready_post_generated_at?: string | null
 }
 
 export interface ArticleClusterMap {
@@ -154,8 +159,11 @@ export interface TrendCardData {
     url: string
     source_name: string
     published_at: string | null
+    image_url?: string | null
   }>
   content_ideas: ContentIdea[]
+  is_saved?: boolean
+  saved_notes?: string | null
 }
 
 export interface DashboardResponse {

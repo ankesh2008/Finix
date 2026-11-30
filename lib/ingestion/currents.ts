@@ -3,14 +3,14 @@ import type { FeedSource, RawArticle } from '@/types'
 
 const CURRENTS_BASE = 'https://api.currentsapi.services/v1'
 
-/** Niche slug → Currents API category mapping */
-const NICHE_TO_CATEGORY: Record<string, string> = {
-  'ai':            'technology',
-  'cybersecurity': 'technology',
-  'startups':      'technology',
-  'web3':          'technology',
-  'climate-tech':  'environment',
-  'marketing':     'business',
+/** Niche slug → Currents API category + search keywords */
+const NICHE_QUERY: Record<string, { category: string; keywords: string }> = {
+  'ai':            { category: 'technology', keywords: 'artificial intelligence' },
+  'cybersecurity': { category: 'technology', keywords: 'cybersecurity' },
+  'startups':      { category: 'business',   keywords: 'startup funding' },
+  'web3':          { category: 'technology', keywords: 'cryptocurrency blockchain' },
+  'climate-tech':  { category: 'environment', keywords: 'clean energy climate' },
+  'marketing':     { category: 'business',   keywords: 'digital marketing' },
 }
 
 interface CurrentsArticle {
@@ -46,8 +46,14 @@ export async function fetchCurrentsForNiche(
     return []
   }
 
-  const category = NICHE_TO_CATEGORY[nicheSlug] ?? 'technology'
-  const url = `${CURRENTS_BASE}/latest-news?language=en&category=${category}&apiKey=${apiKey}`
+  const query = NICHE_QUERY[nicheSlug] ?? { category: 'technology', keywords: nicheSlug }
+  const params = new URLSearchParams({
+    language: 'en',
+    category: query.category,
+    keywords: query.keywords,
+    apiKey,
+  })
+  const url = `${CURRENTS_BASE}/search?${params.toString()}`
 
   let data: CurrentsResponse
   try {
@@ -86,6 +92,7 @@ export async function fetchCurrentsForNiche(
       raw_content: cleanContent(item.description ?? ''),
       feed_source_id: source.id,
       niche_id: nicheId,
+      image_url: sanitizeUrl(item.image),
     }
 
     if (isValidRawArticle(candidate)) {
