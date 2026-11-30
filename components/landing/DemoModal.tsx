@@ -1,6 +1,6 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { X, Zap, BarChart3, Sparkles, ArrowRight } from 'lucide-react'
 import { FinixLogo } from './FinixLogo'
@@ -11,6 +11,24 @@ interface DemoModalProps {
 }
 
 export function DemoModal({ open, onClose }: DemoModalProps) {
+  const [stats, setStats] = useState({ niches_count: 6, sources_count: 34 })
+
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    fetch('/api/preview')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { stats?: { niches_count: number; sources_count: number } } | null) => {
+        if (active && data?.stats) {
+          setStats(data.stats)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [open])
+
   if (!open) return null
 
   return (
@@ -41,8 +59,9 @@ export function DemoModal({ open, onClose }: DemoModalProps) {
           How FINIX turns breaking news into your next story
         </h3>
         <p className="mb-6 text-sm text-zinc-400">
-          Every 4 hours, FINIX ingests 33+ trusted sources across 6 niches, clusters emerging
-          topics, scores trend velocity, and drafts tailored content angles.
+          Every 4 hours, FINIX ingests {stats.sources_count}+ trusted sources across{' '}
+          {stats.niches_count} niches, clusters emerging topics, scores trend velocity, and drafts
+          tailored content angles.
         </p>
 
         <div className="grid gap-3 sm:grid-cols-3">

@@ -47,7 +47,7 @@ const WHY_FINIX_CARDS = [
     icon: <Target className="h-5 w-5 text-fuchsia-300" />,
     title: 'Stay Ahead with Trends',
     description:
-      'Spot emerging stories hours before they peak across 33+ curated news sources.',
+      'Spot emerging stories hours before they peak across 34+ curated news sources.',
   },
   {
     icon: <Brain className="h-5 w-5 text-purple-300" />,

@@ -1,32 +1,105 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { Flame, Search, TrendingUp, Lightbulb, FileText, Globe2 } from 'lucide-react'
 import { FinixFeatherIcon } from './FinixLogo'
 
-const TRENDING_STORIES = [
+interface PreviewStory {
+  id: string | null
+  title: string
+  time: string
+  tag: string
+  accent: string
+}
+
+const ACCENTS = [
+  'from-amber-500/30 to-orange-600/20',
+  'from-emerald-500/30 to-cyan-600/20',
+  'from-fuchsia-500/30 to-purple-600/20',
+]
+
+const FALLBACK_FEATURED: PreviewStory = {
+  id: null,
+  title: 'AI Takes the Lead: A New Era Begins',
+  time: '2h ago',
+  tag: 'Artificial Intelligence',
+  accent: ACCENTS[0],
+}
+
+const FALLBACK_STORIES: PreviewStory[] = [
   {
+    id: null,
     title: "India's Growth Story Continues",
     time: '1h ago',
-    tag: 'Economy',
-    accent: 'from-amber-500/30 to-orange-600/20',
+    tag: 'Startups',
+    accent: ACCENTS[0],
   },
   {
+    id: null,
     title: 'Climate Action Gets Stronger',
     time: '3h ago',
-    tag: 'Global',
-    accent: 'from-emerald-500/30 to-cyan-600/20',
+    tag: 'Climate Tech',
+    accent: ACCENTS[1],
   },
   {
-    title: 'Sports Buzz: A Thriller Win!',
+    id: null,
+    title: 'Web3 Infrastructure Hits New Velocity',
     time: '4h ago',
-    tag: 'Sports',
-    accent: 'from-fuchsia-500/30 to-purple-600/20',
+    tag: 'Web3',
+    accent: ACCENTS[2],
   },
 ]
 
+function formatRelativeTime(iso: string, nowMs: number): string {
+  const diffHours = Math.max(0, (nowMs - new Date(iso).getTime()) / (1000 * 60 * 60))
+  if (diffHours < 1) return 'Just now'
+  if (diffHours < 24) return `${Math.round(diffHours)}h ago`
+  return `${Math.round(diffHours / 24)}d ago`
+}
+
 export function HeroLaptopIllustration() {
+  const [featured, setFeatured] = useState<PreviewStory>(FALLBACK_FEATURED)
+  const [stories, setStories] = useState<PreviewStory[]>(FALLBACK_STORIES)
+
+  useEffect(() => {
+    let active = true
+    fetch('/api/preview')
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            trends?: Array<{
+              id: string
+              title: string
+              niche_label: string
+              last_updated_at: string
+            }>
+          } | null
+        ) => {
+          if (!active || !data?.trends || data.trends.length === 0) return
+          const nowMs = Date.now()
+          const mapped: PreviewStory[] = data.trends.map((t, idx) => ({
+            id: t.id,
+            title: t.title,
+            tag: t.niche_label,
+            time: formatRelativeTime(t.last_updated_at, nowMs),
+            accent: ACCENTS[idx % ACCENTS.length],
+          }))
+          setFeatured(mapped[0])
+          if (mapped.length > 1) {
+            setStories(mapped.slice(1, 4))
+          }
+        }
+      )
+      .catch(() => {})
+
+    return () => {
+      active = false
+    }
+  }, [])
+
   return (
     <div className="relative mx-auto w-full max-w-[580px] select-none py-6">
       {/* Purple & blue ambient backlight */}
@@ -115,9 +188,13 @@ export function HeroLaptopIllustration() {
                 <span className="text-xs font-bold tracking-wide text-white">FINIX</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="rounded-full bg-white/5 p-1 text-zinc-400">
+                <Link
+                  href="/dashboard"
+                  className="rounded-full bg-white/5 p-1 text-zinc-400 hover:text-white transition-colors"
+                  aria-label="Open dashboard"
+                >
                   <Search className="h-3 w-3" />
-                </span>
+                </Link>
                 <span className="h-4 w-4 rounded-full bg-gradient-to-tr from-purple-500 to-cyan-400 ring-1 ring-white/30" />
               </div>
             </div>
@@ -131,7 +208,10 @@ export function HeroLaptopIllustration() {
 
               <div className="grid grid-cols-12 gap-2.5">
                 {/* Featured Left Card */}
-                <div className="col-span-7 relative flex min-h-[155px] flex-col justify-between overflow-hidden rounded-xl border border-purple-400/25 bg-gradient-to-br from-[#1b1644] via-[#131032] to-[#0d1936] p-3">
+                <Link
+                  href={featured.id ? `/trend/${featured.id}` : '/dashboard'}
+                  className="col-span-7 relative flex min-h-[155px] flex-col justify-between overflow-hidden rounded-xl border border-purple-400/25 bg-gradient-to-br from-[#1b1644] via-[#131032] to-[#0d1936] p-3 transition-colors hover:border-purple-400/60"
+                >
                   <div className="absolute right-2 top-2 opacity-80">
                     <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-blue-500/30 via-purple-500/35 to-cyan-400/30 ring-1 ring-cyan-300/30">
                       <Globe2 className="h-9 w-9 text-cyan-200/80" />
@@ -141,35 +221,35 @@ export function HeroLaptopIllustration() {
                     <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse" />
                     LIVE TREND
                   </span>
-                  <div className="relative z-10 mt-10">
-                    <h4 className="text-xs font-bold leading-snug text-white sm:text-sm">
-                      AI Takes the Lead:
-                      <br />A New Era Begins
+                  <div className="relative z-10 mt-8">
+                    <h4 className="line-clamp-3 text-xs font-bold leading-snug text-white sm:text-sm">
+                      {featured.title}
                     </h4>
                     <div className="mt-1.5 flex items-center gap-2 text-[10px] text-zinc-300">
                       <span className="rounded bg-white/10 px-1.5 py-0.5 text-purple-200">
-                        Technology
+                        {featured.tag}
                       </span>
-                      <span>2h ago</span>
+                      <span>{featured.time}</span>
                     </div>
                   </div>
-                </div>
+                </Link>
 
                 {/* Right Stacked Stories */}
                 <div className="col-span-5 flex flex-col gap-2">
-                  {TRENDING_STORIES.map((story) => (
-                    <div
-                      key={story.title}
-                      className={`rounded-lg border border-white/10 bg-gradient-to-r ${story.accent} p-2 backdrop-blur-sm`}
+                  {stories.map((story) => (
+                    <Link
+                      key={story.id ?? story.title}
+                      href={story.id ? `/trend/${story.id}` : '/dashboard'}
+                      className={`rounded-lg border border-white/10 bg-gradient-to-r ${story.accent} p-2 backdrop-blur-sm transition-colors hover:border-purple-400/45`}
                     >
                       <p className="line-clamp-2 text-[10px] font-semibold leading-tight text-white">
                         {story.title}
                       </p>
                       <div className="mt-1 flex items-center justify-between text-[9px] text-zinc-300">
-                        <span>{story.tag}</span>
-                        <span>{story.time}</span>
+                        <span className="truncate">{story.tag}</span>
+                        <span className="shrink-0 ml-1">{story.time}</span>
                       </div>
-                    </div>
+                    </Link>
                   ))}
                 </div>
               </div>

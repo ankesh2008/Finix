@@ -1,7 +1,8 @@
 'use client'
 
-import React, { useRef } from 'react'
+import React, { useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { motion, useScroll, useTransform, useSpring } from 'framer-motion'
 import { Sparkles, Bell, Search, ArrowRight } from 'lucide-react'
 import { FinixFeatherIcon } from './FinixLogo'
@@ -9,7 +10,9 @@ import { FinixFeatherIcon } from './FinixLogo'
 const LAPTOP_NAV_LINKS = ['Home', 'Features', 'Solutions', 'Pricing', 'Resources', 'Contact']
 
 export function ScrollLaptopSection() {
+  const router = useRouter()
   const containerRef = useRef<HTMLDivElement>(null)
+  const [peekQuery, setPeekQuery] = useState('')
 
   const { scrollYProgress } = useScroll({
     target: containerRef,
@@ -41,6 +44,12 @@ export function ScrollLaptopSection() {
     if (contactEl) {
       contactEl.scrollIntoView({ behavior: 'smooth' })
     }
+  }
+
+  function handlePeekSearch(e: React.FormEvent) {
+    e.preventDefault()
+    const q = peekQuery.trim()
+    router.push(q ? `/dashboard?q=${encodeURIComponent(q)}` : '/dashboard')
   }
 
   return (
@@ -222,22 +231,36 @@ export function ScrollLaptopSection() {
                       <span className="text-xs font-bold text-white">FINIX</span>
                     </div>
 
-                    <div className="hidden items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] text-zinc-400 sm:flex sm:w-64">
-                      <Search className="h-3 w-3 text-purple-300" />
-                      <span>Search trending niches, signals...</span>
-                    </div>
+                    <form
+                      onSubmit={handlePeekSearch}
+                      className="hidden items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] text-zinc-400 sm:flex sm:w-64"
+                    >
+                      <Search className="h-3 w-3 shrink-0 text-purple-300" />
+                      <input
+                        type="search"
+                        value={peekQuery}
+                        onChange={(e) => setPeekQuery(e.target.value)}
+                        placeholder="Search trending niches, signals..."
+                        aria-label="Search trending niches and signals"
+                        className="w-full bg-transparent text-[11px] text-white placeholder-zinc-400 focus:outline-none"
+                      />
+                    </form>
 
                     <div className="flex items-center gap-2.5">
-                      <span className="relative rounded-full bg-white/5 p-1.5 text-zinc-300">
+                      <Link
+                        href="/recommendations"
+                        className="relative rounded-full bg-white/5 p-1.5 text-zinc-300 hover:text-white transition-colors"
+                        aria-label="View recommendations"
+                      >
                         <Bell className="h-3 w-3" />
                         <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-fuchsia-400" />
-                      </span>
-                      <div className="flex items-center gap-1.5">
+                      </Link>
+                      <Link href="/dashboard" className="flex items-center gap-1.5 hover:opacity-90">
                         <span className="h-5 w-5 rounded-full bg-gradient-to-tr from-purple-500 to-cyan-400" />
                         <span className="hidden text-[10px] font-medium text-zinc-300 sm:inline">
                           Creator Pro
                         </span>
-                      </div>
+                      </Link>
                     </div>
                   </div>
                 </motion.div>

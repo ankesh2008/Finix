@@ -44,7 +44,7 @@ export function LandingFooter() {
 
       <div className="mx-auto mt-10 flex max-w-7xl flex-col items-center justify-between gap-3 border-t border-white/10 pt-6 text-xs text-zinc-500 sm:flex-row">
         <span>© 2026 FINIX. Built for writers, by writers.</span>
-        <span>Updated every 4 hours across 33+ curated sources.</span>
+        <span>Updated every 4 hours across 34+ curated sources.</span>
       </div>
     </footer>
   )

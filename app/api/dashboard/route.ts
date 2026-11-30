@@ -1,16 +1,17 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 /**
- * GET /api/dashboard
+ * GET /api/dashboard?q=...
  *
  * Returns the top trend clusters for the authenticated user's subscribed niches.
- * Ordered by trend_score DESC. Returns up to 20 trends.
+ * Ordered by trend_score DESC. Optionally filters by search query `q`.
  *
  * Response: DashboardResponse
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   const supabase = await createSupabaseServerClient()
+  const q = request.nextUrl.searchParams.get('q')?.trim().toLowerCase() ?? ''
 
   // Verify auth
   const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -38,6 +39,8 @@ export async function GET() {
     (savedResult.data ?? []).map((s) => [s.cluster_id, s.notes ?? null])
   )
 
+  const fetchLimit = q ? 100 : 60
+
   // Load top clusters for subscribed niches (include image_url when migration 005 is applied)
   let { data: clusters, error: clustersError } = await supabase
     .from('trend_clusters')
@@ -56,7 +59,7 @@ export async function GET() {
     .eq('is_active', true)
     .not('title', 'is', null)
     .order('trend_score', { ascending: false })
-    .limit(20)
+    .limit(fetchLimit)
 
   // Fallback query without image_url if migration 005 has not been applied yet
   if (clustersError && clustersError.message.includes('image_url')) {
@@ -77,7 +80,7 @@ export async function GET() {
       .eq('is_active', true)
       .not('title', 'is', null)
       .order('trend_score', { ascending: false })
-      .limit(20)
+      .limit(fetchLimit)
     clusters = fallback.data
     clustersError = fallback.error
   }
@@ -87,7 +90,7 @@ export async function GET() {
   }
 
   // Shape the response
-  const trends = (clusters ?? []).map((cluster: Record<string, unknown>) => {
+  let trends = (clusters ?? []).map((cluster: Record<string, unknown>) => {
     const clusterNiche = cluster['niches'] as {
       id: number
       slug: string
@@ -122,9 +125,9 @@ export async function GET() {
       cluster: {
         id: clusterId,
         niche_id: cluster['niche_id'],
-        title: cluster['title'],
-        summary: cluster['summary'],
-        key_insights: cluster['key_insights'],
+        title: cluster['title'] as string | null,
+        summary: cluster['summary'] as string | null,
+        key_insights: cluster['key_insights'] as string[] | null,
         trend_score: cluster['trend_score'],
         article_count: cluster['article_count'],
         source_count: cluster['source_count'],
@@ -154,6 +157,23 @@ export async function GET() {
       saved_notes: savedMap.get(clusterId) ?? null,
     }
   })
+
+  if (q) {
+    trends = trends
+      .filter((t) => {
+        const haystack = [
+          t.cluster.title ?? '',
+          t.cluster.summary ?? '',
+          t.niche?.label ?? '',
+          ...(t.cluster.key_insights ?? []),
+          ...t.articles.map((a) => `${a.title} ${a.source_name}`),
+        ]
+          .join(' ')
+          .toLowerCase()
+        return haystack.includes(q)
+      })
+      .slice(0, 60)
+  }
 
   return NextResponse.json({
     trends,
