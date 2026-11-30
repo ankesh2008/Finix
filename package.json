@@ -15,6 +15,10 @@
     "@google/generative-ai": "^0.24.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
     "cheerio": "^1.2.0",
     "framer-motion": "^14.14.0",
     "groq-sdk": "^1.6.0",
@@ -23,20 +27,16 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "rss-parser": "^3.13.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
     "@types/jest": "^30.0.0",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "jest": "^30.5.2",
     "jest-environment-node": "^30.5.2",
-    "tailwindcss": "4.3.3",
-    "ts-jest": "^29.4.15",
-    "typescript": "^5"
+    "ts-jest": "^29.4.15"
   }
 }
