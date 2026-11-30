@@ -12,22 +12,49 @@ function getSafeNextPath(nextParam: string | null): string | null {
   return nextParam
 }
 
+function getInitialError(
+  errorParam: string | null,
+  errorCode: string | null,
+  errorDescription: string | null
+): { message: string | null; showResend: boolean } {
+  if (errorCode === 'otp_expired') {
+    return {
+      message:
+        'Your confirmation link has expired or was already used. Enter your email below to request a new link, or sign in if your account is already confirmed.',
+      showResend: true,
+    }
+  }
+  if (
+    errorParam === 'auth_callback_failed' ||
+    errorParam === 'confirmation_failed' ||
+    errorParam === 'access_denied'
+  ) {
+    return {
+      message:
+        errorDescription ||
+        'Email verification link is invalid or expired. Enter your email to resend a new link or sign in.',
+      showResend: true,
+    }
+  }
+  return { message: errorDescription, showResend: false }
+}
+
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
 
-  const callbackError = searchParams.get('error')
+  const initialErr = getInitialError(
+    searchParams.get('error'),
+    searchParams.get('error_code'),
+    searchParams.get('error_description')
+  )
   const nextPath = getSafeNextPath(searchParams.get('next'))
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(
-    callbackError === 'auth_callback_failed'
-      ? 'Email verification link is invalid or expired. Please sign in or request a new link.'
-      : null
-  )
+  const [error, setError] = useState<string | null>(initialErr.message)
   const [loading, setLoading] = useState(false)
-  const [unconfirmedEmail, setUnconfirmedEmail] = useState(false)
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState(initialErr.showResend)
   const [resending, setResending] = useState(false)
   const [resendMessage, setResendMessage] = useState<string | null>(null)
 
@@ -73,7 +100,10 @@ function LoginForm() {
 
   async function handleResendConfirmation() {
     const cleanEmail = email.trim()
-    if (!cleanEmail) return
+    if (!cleanEmail) {
+      setError('Enter your email address in the Email field above, then click Resend confirmation email.')
+      return
+    }
 
     setResending(true)
     setResendMessage(null)
@@ -89,6 +119,7 @@ function LoginForm() {
     if (error) {
       setError(error.message)
     } else {
+      setError(null)
       setResendMessage('Confirmation email sent. Please check your inbox and spam folder.')
     }
     setResending(false)
